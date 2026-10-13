@@ -2,3 +2,4 @@ world_models_env/
 __pycache__/
 data/
 *.pt
+test_data_collection.py
