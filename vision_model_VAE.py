@@ -26,13 +26,14 @@ class Vision_VAE(nn.Module):
         self.dec_conv3 = nn.ConvTranspose2d(in_channels=64,out_channels=32,kernel_size=6,stride=2)
         self.dec_conv4 = nn.ConvTranspose2d(in_channels=32,out_channels=3,kernel_size=6,stride=2)
 
-        self.enc_conv_layer = [self.enc_conv1,self.enc_conv2,self.enc_conv3,self.enc_conv4]
-        self.dec_conv_layer = [self.dec_conv1,self.dec_conv2,self.dec_conv3,self.dec_conv4]
         return None
 
     def encoder(self,x):
-        for i in range(4):
-            x = F.relu(self.enc_conv_layer[i](x))
+        x = F.relu(self.enc_conv1(x))
+        x = F.relu(self.enc_conv2(x))
+        x = F.relu(self.enc_conv3(x))
+        x = F.relu(self.enc_conv4(x))
+
         x = torch.flatten(x, start_dim=1)
 
         mu = self.fc_mu(x)
@@ -48,11 +49,13 @@ class Vision_VAE(nn.Module):
 
     def decoder(self,z):
         z = self.fc_dec(z)
-        z = z.view(1,1,-1)
+        z = z.view(-1,1024,1,1)
 
-        for i in range(4):
-            z = F.relu(self.dec_conv_layer[i](z))
-        
+        z = F.relu(self.dec_conv1(z))
+        z = F.relu(self.dec_conv2(z))
+        z = F.relu(self.dec_conv3(z))        
+        z = torch.sigmoid(self.dec_conv4(z))
+
         return z 
 
     def forward(self,x):
@@ -62,12 +65,28 @@ class Vision_VAE(nn.Module):
 
         return recons,mu,logvar 
 
-def loss(x,recons_x,mu,logvar):
+def loss_function(recons_x,x,mu,logvar):
 
     recons_loss = F.mse_loss(recons_x,x, reduction='sum')
-
-    kl_div = -0.5 * (1 + logvar - mu.pow(2) - logvar.exp())
-
+    kl_div = -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp())
     return recons_loss + kl_div
+
+
+#test if it works
+if __name__ == "__main__":
+
+    im_example = torch.randn(4,3,64,64)
+
+    vae = Vision_VAE()
+
+    recons_ex,mu,logvar = vae.forward(im_example)
+
+    print(f"Input : {im_example.shape}")
+    print(f"Output : {recons_ex.shape}")
+    print(f"Mean : {mu.shape}")
+    print(f"Logvar : {logvar.shape}")
+
+    loss = loss_function(recons_ex,im_example,mu,logvar)
+    print(f"Loss : {loss.item()}")
 
 
