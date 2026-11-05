@@ -7,10 +7,9 @@ from torch.utils.data import DataLoader
 
 sys.path.append(os.path.abspath(os.path.join('..', 'data')))
 
-from data_preprocessing.py import KaggleCarRacingDataset, preprocessing_frame
+from data_preprocessing.py import KaggleCarRacingDataset, preprocessing_dataset
 
 
-#The Loss Function
 def loss_function(recons_x,x,mu,logvar):
 
     recons_loss = F.mse_loss(recons_x,x, reduction='sum')
@@ -40,16 +39,17 @@ def train(model,trainloader,nb_epoch=1):
 
         print(f"Epoch {epoch}, Average loss : {train_loss / len(trainloader.dataset)}")
 
+data_dir = "" #add the kaggle corresponding path 
+output_dir = "/kaggle/working/shard"
+preprocessing_dataset(data_dir,output_dir=output_dir)
 
-datadir = "" #add the corresponding path in kaggle 
-dataset = KaggleCarRacingDataset(datadir)
+dataset = KaggleCarRacingDataset(output_dir)
 trainloader = DataLoader(
     dataset, 
     batch_size=64,     
     shuffle=True,      
-    num_workers=2     
+    num_workers=2
 )
-
 
 model = Vision_VAE()
 train(model,trainloader)
