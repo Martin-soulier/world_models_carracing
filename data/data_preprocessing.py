@@ -1,7 +1,6 @@
 import numpy as np 
 import os
 import glob
-from torchvision import transforms
 from PIL import Image
 import tqdm
 from torch.utils.data import Dataset
