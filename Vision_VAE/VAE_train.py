@@ -7,8 +7,10 @@ from torch.utils.data import DataLoader
 
 sys.path.append(os.path.abspath(os.path.join('..', 'data')))
 
-from data_preprocessing.py import KaggleCarRacingDataset, preprocessing_dataset
+from data_preprocessing_VAE import CarRacingDatasetVAE, preprocessing_dataset_VAE
 
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 def loss_function(recons_x,x,mu,logvar):
 
@@ -17,7 +19,7 @@ def loss_function(recons_x,x,mu,logvar):
     return recons_loss + kl_div, -recons_loss, -kl_div
 
 
-def train(model,trainloader,nb_epoch=1): 
+def train_VAE(model,trainloader,nb_epoch=1): 
     
     optimizer = torch.optim.Adam(model.parameters(), lr=0.002)
 
@@ -41,9 +43,9 @@ def train(model,trainloader,nb_epoch=1):
 
 data_dir = "" #add the kaggle corresponding path 
 output_dir = "/kaggle/working/shard"
-preprocessing_dataset(data_dir,output_dir=output_dir)
+preprocessing_dataset_VAE(data_dir,output_dir=output_dir)
 
-dataset = KaggleCarRacingDataset(output_dir)
+dataset = CarRacingDatasetVAE(output_dir)
 trainloader = DataLoader(
     dataset, 
     batch_size=64,     
@@ -52,7 +54,8 @@ trainloader = DataLoader(
 )
 
 model = Vision_VAE()
-train(model,trainloader)
+model.to(device)
+train_VAE(model,trainloader)
 model_save_path = "carracing_vision_vae.pth"
 torch.save(model.state_dict(), model_save_path)
 print(f"Model successfully saved to: {model_save_path}")

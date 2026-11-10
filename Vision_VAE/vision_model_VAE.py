@@ -8,6 +8,8 @@ class Vision_VAE(nn.Module):
     def __init__(self, latent_dimension=32):
         super(Vision_VAE,self).__init__()
 
+        self.latent_dim = latent_dimension
+
         #Encoder
         self.enc_conv1 = nn.Conv2d(in_channels=3,out_channels=32,kernel_size=4,stride=2,padding=0)
         self.enc_conv2 = nn.Conv2d(in_channels=32,out_channels=64,kernel_size=4,stride=2,padding=0)
@@ -28,6 +30,9 @@ class Vision_VAE(nn.Module):
         self.dec_conv4 = nn.ConvTranspose2d(in_channels=32,out_channels=3,kernel_size=6,stride=2)
 
         return None
+
+    def get_latent_dim(self):
+        return self.latent_dim
 
     def encoder(self,x):
         x = F.relu(self.enc_conv1(x))

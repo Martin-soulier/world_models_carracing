@@ -2,15 +2,16 @@ import numpy as np
 import os
 import glob
 from PIL import Image
-import tqdm
+from tqdm import tqdm
 from torch.utils.data import Dataset
 import torch
-import bisect
+import bisect    
 
-def preprocessing_frame(frame, vertical_cut=84):
+
+def preprocessing_frame_dataVAE(frame, vertical_cut=84):
 
     """Input : a frame (numpy array (96,96,3)) 
-       Output : a PyTorch tensor representing the preprocessed image (Torch.Tensor (3, 64, 64)) """
+       Output : a PyTorch tensor representing the preprocessed image (Torch.Tensor (3, 64, 64)) (type np.uint8) """
 
 
     frame = frame[:vertical_cut, :,:]
@@ -22,7 +23,14 @@ def preprocessing_frame(frame, vertical_cut=84):
     tensor_frame = torch.from_numpy(frame).permute(2, 0, 1)
     return tensor_frame
 
-def preprocessing_dataset(data_dir, chunk_size=1000,output_dir="/kaggle/working/shard"):
+def preprocessing_frame(frame,vertical_cut=84):
+    
+    tensor_frame = preprocessing_frame_dataVAE(frame,vertical_cut)
+    preprocessed_frame = tensor_frame.to(torch.float32) / 255.0
+    return preprocessed_frame
+
+
+def preprocessing_dataset_VAE(data_dir, chunk_size=1000,output_dir="/kaggle/working/shard"):
 
     """Input : the path where the data is stored
        Output : transforms the dataset of .npz files into processed .pt shards (prevents memory explosion 
@@ -43,7 +51,7 @@ def preprocessing_dataset(data_dir, chunk_size=1000,output_dir="/kaggle/working/
                 for rollouts in data["images"]:
                     for img_idx,image in enumerate(rollouts):
                         if img_idx % ratio == 0:
-                            processed_img = preprocessing_frame(np.array(image,dtype=np.uint8))
+                            processed_img = preprocessing_frame_dataVAE(np.array(image,dtype=np.uint8))
                             current_chunk.append(processed_img)
                             if len(current_chunk) >= chunk_size:
                                 chunk_tensor = torch.stack(current_chunk)
@@ -61,7 +69,7 @@ def preprocessing_dataset(data_dir, chunk_size=1000,output_dir="/kaggle/working/
     return None
 
 
-class KaggleCarRacingDataset(Dataset):
+class CarRacingDatasetVAE(Dataset):
 
     def __init__(self,data_processed_dir):
 

@@ -36,7 +36,7 @@ class Memory_MDNRNN(nn.Module):
         mu = mu.view(batch_size, seq_len, self.nb_mixtures, self.latent_dim)
 
         sigma = self.sigma_network(lstm_output)
-        sigma = torch.exp(sigma).view(batch_size, seq_len, self.nb_mixtures, self.latent_dim)
+        sigma = (F.softplus(sigma) + 1e-5).view(batch_size, seq_len, self.nb_mixtures, self.latent_dim)
 
         return pi,mu,sigma
 
@@ -59,14 +59,3 @@ class Memory_MDNRNN(nn.Module):
         samples = chosen_sigma * z + chosen_mu
 
         return samples 
-
-
-    
-
-
-
-
-
-
-
-
