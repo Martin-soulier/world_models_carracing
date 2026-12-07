@@ -12,24 +12,48 @@ from data_preprocessing_VAE import CarRacingDatasetVAE, preprocessing_dataset_VA
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-def loss_function(recons_x,x,mu,logvar):
+def loss_function(recons_x,x,mu,logvar,kl_tolerance=0.5):
 
-    recons_loss = F.mse_loss(recons_x,x, reduction='sum')
-    kl_div = -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp())
-    return recons_loss + kl_div, -recons_loss, -kl_div
+    """Compute VAE reconstruction loss, KL loss with free bits, and total loss.
 
+    Args:
+        recons_x (torch.Tensor): Reconstructed batch of shape `(B, 3, 64, 64)`.
+        x (torch.Tensor): Input batch of shape `(B, 3, 64, 64)`.
+        mu (torch.Tensor): Latent mean tensor of shape `(B, latent_dim)`.
+        logvar (torch.Tensor): Latent log-variance tensor of shape `(B, latent_dim)`.
+        kl_tolerance (float, optional): Free-bits floor per latent dimension. Defaults to 0.5.
 
-def train_VAE(model,trainloader,nb_epoch=1): 
+    Returns:
+        tuple[torch.Tensor, torch.Tensor, torch.Tensor]: `(total_loss, recons_loss, kl_loss)`.
+    """
+
+    recons_loss = torch.sum((recons_x - x).pow(2), dim=[1, 2, 3]).mean()
+    kl_div = -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp(), dim=1)
+
+    latent_dim = mu.shape[1]
+    kl_loss = torch.mean(torch.clamp(kl_div, min=kl_tolerance * latent_dim))
     
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.002)
+    total_loss = recons_loss + kl_loss
+    return total_loss, recons_loss, kl_loss
 
+
+def train(model,trainloader,nb_epoch=1): 
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    model.to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+
+    print("The training start...")
     for epoch in range(nb_epoch):
-
+        print(f"Start epoch {epoch+1}")
         model.train()
         train_loss = 0
+        train_recons_loss = 0
+        train_kld_div = 0
       
         for batch_idx,data in enumerate(trainloader):
-
+            data = data.to(device, non_blocking=True)
+            
             optimizer.zero_grad()
 
             recon_batch, mu, logvar = model(data)
@@ -38,25 +62,12 @@ def train_VAE(model,trainloader,nb_epoch=1):
             optimizer.step()
             
             train_loss += loss.item()
+            train_recons_loss += err.item()
+            train_kld_div += kld.item()
 
-        print(f"Epoch {epoch}, Average loss : {train_loss / len(trainloader.dataset)}")
+        print(f"Epoch {epoch}, Average loss : {train_loss / len(trainloader)}")
+        print(f"Epoch {epoch}, Average recons_loss : {train_recons_loss / len(trainloader)}")
+        print(f"Epoch {epoch}, Average kld div: {train_kld_div / len(trainloader)}")
 
-data_dir = "" #add the kaggle corresponding path 
-output_dir = "/kaggle/working/shard"
-preprocessing_dataset_VAE(data_dir,output_dir=output_dir)
-
-dataset = CarRacingDatasetVAE(output_dir)
-trainloader = DataLoader(
-    dataset, 
-    batch_size=64,     
-    shuffle=True,      
-    num_workers=2
-)
-
-model = Vision_VAE()
-model.to(device)
-train_VAE(model,trainloader)
-model_save_path = "carracing_vision_vae.pth"
-torch.save(model.state_dict(), model_save_path)
-print(f"Model successfully saved to: {model_save_path}")
-
+        model_save_path = f"carracing_vision_vae_epoch{epoch}.pth"
+        torch.save(model.state_dict(), model_save_path)

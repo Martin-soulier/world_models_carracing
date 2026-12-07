@@ -10,9 +10,15 @@ import bisect
 
 def preprocessing_frame_dataVAE(frame, vertical_cut=84):
 
-    """Input : a frame (numpy array (96,96,3)) 
-       Output : a PyTorch tensor representing the preprocessed image (Torch.Tensor (3, 64, 64)) (type np.uint8) """
+    """Crop, resize, and convert a raw frame into a uint8 CHW tensor.
 
+    Args:
+        frame (np.ndarray): Raw RGB frame of shape `(96, 96, 3)`.
+        vertical_cut (int, optional): Vertical crop height before resizing. Defaults to 84.
+
+    Returns:
+        torch.Tensor: Preprocessed `uint8` tensor of shape `(3, 64, 64)`.
+    """
 
     frame = frame[:vertical_cut, :,:]
     frame = Image.fromarray(frame, mode="RGB")
@@ -25,24 +31,29 @@ def preprocessing_frame_dataVAE(frame, vertical_cut=84):
 
 def preprocessing_frame(frame,vertical_cut=84):
     
+    """Preprocess a frame and normalize pixel values to `[0.0, 1.0]`"""
+
     tensor_frame = preprocessing_frame_dataVAE(np.array(frame, dtype=np.uint8),vertical_cut)
     preprocessed_frame = tensor_frame.to(torch.float32) / 255.0
     return preprocessed_frame
     
 
-def preprocessing_dataset_VAE(data_dir, chunk_size=1000,output_dir="/kaggle/working/shard"):
+def preprocessing_dataset_VAE(data_dir, chunk_size=1000,ratio=1,output_dir="/kaggle/working/shard"):
 
-    """Input : the path where the data is stored
-       Output : transforms the dataset of .npz files into processed .pt shards (prevents memory explosion 
-                by saving data in chunks),"""
+    """Convert `.npz` rollout images into batched `.pt` shard files.
+
+    Args:
+        data_dir (str): Root directory containing `.npz` files with an `images` key.
+        chunk_size (int, optional): Number of frames per saved shard. Defaults to 1000.
+        ratio (int, optional): Subsampling step along each rollout. Defaults to 1.
+        output_dir (str, optional): Output folder for `.pt` shards. Defaults to `"/kaggle/working/shard"`.
+    """
 
     files_path = glob.glob(os.path.join(data_dir,"**/*.npz"), recursive=True)
 
     os.makedirs(output_dir, exist_ok=True)
     current_chunk = []
-    chunk_idx = 0
-
-    ratio = 4 #The number of frame we will keep  
+    chunk_idx = 0 
 
     print("Starting the conversion : npz into pt")
     for path in tqdm(files_path):
@@ -69,7 +80,13 @@ def preprocessing_dataset_VAE(data_dir, chunk_size=1000,output_dir="/kaggle/work
     return None
 
 
-class CarRacingDatasetVAE(Dataset):
+class KaggleCarRacingDataset(Dataset):
+
+    """PyTorch Dataset indexing preprocessed `.pt` frame shards for VAE training.
+
+    Args:
+        data_processed_dir (str): Directory containing `shard_*.pt` tensor files.
+    """
 
     def __init__(self,data_processed_dir):
 
@@ -78,7 +95,7 @@ class CarRacingDatasetVAE(Dataset):
         self.total_len = 0
 
         print("Indexing the shard...")
-        for path in self.shard_paths:
+        for path in tqdm(self.shard_paths):
             tensor = torch.load(path, weights_only=True,mmap=True)
             self.total_len += len(tensor)
             self.cumulative_sizes.append(self.total_len)

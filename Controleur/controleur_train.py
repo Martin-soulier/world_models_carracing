@@ -7,48 +7,104 @@ from controleur_model import Controleur
 
 sys.path.append(os.path.abspath(os.path.join('..', 'CarRacing')))
 
-from simulation import simulation_rollout
+from simulation import simulation_rollout  
+
+_env = _vae = _rnn = None
+
+def init_worker(vae_dir, mdnrnn_dir):
+
+    """Initialize per-worker environment, VAE, and MDN-RNN models for parallel rollouts.
+
+    Args:
+        vae_dir (str): Path to saved `Vision_VAE` state weights.
+        mdnrnn_dir (str): Path to saved `Memory_MDNRNN` state weights.
+    """
+
+    global _env, _vae, _rnn
+    torch.set_num_threads(1)
+    torch.manual_seed(os.getpid())
+    _env = gym.make("CarRacing-v3", render_mode="rgb_array",
+                    lap_complete_percent=0.95, domain_randomize=False, continuous=True)
+    _vae = Vision_VAE(latent_dimension=32)
+    _vae.load_state_dict(torch.load(vae_dir, map_location="cpu")); _vae.eval()
+    _rnn = Memory_MDNRNN(latent_dim=32, action_dim=3)
+    _rnn.load_state_dict(torch.load(mdnrnn_dir, map_location="cpu")); _rnn.eval()
 
 
+def eval_candidate(args):
 
-def evaluate(env,vae,mdnrnn,controleur,nb_episode=16,seeds=None):
-    seeds = np.zeros(16) if seeds is None else seeds
+    """Evaluate a candidate controller across seeds in a worker process.
+    Args:
+        args (tuple[array-like, list[int], int]): Tuple of `(weights, seeds, max_steps)`.
+    Returns:
+        float: Mean rollout reward across the given seeds.
+    """
+
+    w, seeds, max_steps = args
+    c = Controleur(w, 288, 3)
     with torch.no_grad():
-        return np.mean([simulation_rollout(env,vae,mdnrnn,controleur,s)[1] for s in seeds])
+        return float(np.mean([simulation_rollout(_env, _vae, _rnn, c, int(s),
+                                                 max_steps=max_steps)[1] for s in seeds]))
 
 
-def controleur_train(env,vae,mdnrnn,nb_episode=16,nb_ep_max=1000, input_dim=288, output_dim=3, seeds=None,save_dir=""):
 
-    nb_param = 288*3 + 3   # (256+32)*3 + 3
-    es = cma.CMAEvolutionStrategy(np.zeros(nb_param), 0.1, {'popsize':64, 'seed':10})
-    nb_ep = 0 
-    best_score = -np.inf 
-    best_w = None 
-    save_path = os.join(save_dir, "best_controleur_w.npy")
+def controleur_train(pool, nb_gen_max=100, nb_episode=4, popsize=32, max_steps=500,
+                     input_dim=288, output_dim=3, input_dir="controleur_trained",save_dir="", sigma0=0.1, ):
+    
+    """Train controller parameters with CMA-ES in parallel using a worker pool.
 
-    while not es.stop() and nb_ep < nb_ep_max:
+    Args:
+        pool (Pool): Worker pool used to evaluate candidate rollouts in parallel.
+        nb_gen_max (int, optional): Maximum CMA-ES generations. Defaults to 100.
+        nb_episode (int, optional): Rollout episodes per candidate per generation. Defaults to 4.
+        popsize (int, optional): Candidate population size per generation. Defaults to 32.
+        max_steps (int, optional): Maximum steps per rollout episode. Defaults to 500.
+        input_dim (int, optional): Controller input dimension. Defaults to 288.
+        output_dim (int, optional): Controller output dimension. Defaults to 3.
+        input_dir (str, optional): Directory for optional resume checkpoints. Defaults to `"controleur_trained"`.
+        save_dir (str, optional): Directory for saving checkpoints and logs. Defaults to `"/kaggle/working"`.
+        sigma0 (float, optional): Initial CMA-ES step size. Defaults to 0.1.
 
+    Returns:
+        tuple[cma.CMAEvolutionStrategy, list[dict]]: Trained CMA-ES instance and training history.
+    """
+    
+    nb_param = input_dim * output_dim + output_dim
+    ckpt = os.path.join(save_dir, "es.pkl")
+    hist_path = os.path.join(save_dir, "history.json")
+
+    ckpt_input = os.path.join(input_dir, "es.pkl")
+    hist_path_input = os.path.join(input_dir, "history.json")
+
+    #If we need to resume a training session
+    if os.path.exists(ckpt_input):                       
+        with open(ckpt_input, "rb") as f: 
+            es = pickle.load(f)
+        history = json.load(open(hist_path_input))
+        print(f"Resume at generation {es.countiter}")
+    else:
+        es = cma.CMAEvolutionStrategy(np.zeros(nb_param), sigma0,
+                              {'popsize': popsize, 'seed': 10, 'CMA_diagonal': True})
+        history = []
+        print("Start of training")
+
+    rng = np.random.default_rng(1000 + es.countiter)
+    while not es.stop() and es.countiter < nb_gen_max:
+        t0 = time.time()
+        seeds = rng.integers(0, 2**31 - 1, size=nb_episode).tolist() 
         solutions = es.ask()
-        controleurs = [Controleur(w, input_dim, output_dim) for w in solutions]
-        rewards = [evaluate(env,vae,mdnrnn,controleur,nb_episode,seeds) for controleur in controleurs]
+        rewards = pool.map(eval_candidate, [(w, seeds, max_steps) for w in solutions], chunksize=1)
+        es.tell(solutions, [-r for r in rewards])
 
-        es.tell(solutions,[-r for r in rewards])
-        es.disp()
+        history.append({"gen": es.countiter, "best": max(rewards), "mean": float(np.mean(rewards)),
+                        "episodes_cumul": es.countiter * len(solutions) * nb_episode})
+        np.save(os.path.join(save_dir, "cma_mean.npy"), es.mean)       
+        with open(ckpt, "wb") as f: f.write(es.pickle_dumps())
+        json.dump(history, open(hist_path, "w"))
+        print(f"gen {es.countiter} | best {max(rewards):.1f} | avg {np.mean(rewards):.1f} "
+              f"| {time.time()-t0:.0f}s")
+    return es, history
 
-        gen_best_idx = int(np.argmax(rewards))
-        gen_best_score = rewards[gen_best_idx]
-        gen_best_w = solutions[gen_best_idx]
-
-        if gen_best_score > best_score:
-            best_score = gen_best_score
-            best_w = np.array(gen_best_w, copy=True)
-            np.save(save_path, best_w)
-
-        nb_ep += 1
-        print(f'episode : {nb_ep}, the best score = {np.max(rewards)}, the average score is {np.mean(rewards)}')
-
-    best_controleur = Controleur(best_w, input_dim, output_dim)
-    return best_controleur, best_w, best_score
 
 
 
