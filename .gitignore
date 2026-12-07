@@ -3,3 +3,4 @@ __pycache__/
 data/dataset/
 *.pt
 test_data_collection.py
+note_rapport.txt

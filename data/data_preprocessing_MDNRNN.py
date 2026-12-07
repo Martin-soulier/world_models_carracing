@@ -1,74 +1,39 @@
-from data_preprocessing_VAE import preprocessing_frame
 from torch.utils.data import Dataset
-import numpy as np
 import torch
-import glob
-import os 
-from tqdm import tqdm
-import sys 
-
-sys.path.append(os.path.abspath(os.path.join('..', 'Vision_VAE')))
-
-from vision_model_VAE import Vision_VAE
-
-def frame_to_gaussian(frame,model):
-
-    preprocessed_frame = preprocessing_frame(frame).unsqueeze(0)   
-    _,mu,logvar = model(preprocessed_frame)
-
-    return mu,logvar
     
 
 class CarRacingDatasetMDNRNN(Dataset):
 
-    def __init__(self, data_dir,model_VAE_dir,seq_len=100):
-
-        self.model = Vision_VAE()
-        self.model.load_state_dict(torch.load(model_VAE_dir))  
-        self.model.eval()     
-
-        files_path = glob.glob(os.path.join(data_dir,"**/*.npz"), recursive=True)
+    def __init__(self,processed_pt_path,seq_len=100):
 
         self.dataset = []
+        rollouts = torch.load(processed_pt_path)
 
-        print("Starting reading the rollouts")
-        for path in tqdm(files_path):
-            with np.load(path, allow_pickle=True) as data:
-                if "images" in data:
-                    
-                    batch_images = data["images"]
-                    batch_actions = data["actions"]
+        print("Loading preprocessed dataset from .pt file...")
 
-                    for roll_img, roll_act in zip(batch_images,batch_actions):
-                        
-                        roll_mu = []
-                        roll_logvar = []
-                        for img in roll_img:
-                            with torch.no_grad():
-                                mu,logvar = frame_to_gaussian(img, self.model)
-                            roll_mu.append(mu.squeeze(0))
-                            roll_logvar.append(logvar.squeeze(0))
+        for rollout in rollouts:
+            roll_mu = rollout["mu"]
+            roll_logvar = rollout["logvar"]
+            roll_actions = rollout["actions"]
 
-                        roll_mu = torch.stack(roll_mu)
-                        roll_logvar = torch.stack(roll_logvar)
-                        roll_actions = torch.tensor(roll_act, dtype=torch.float32)
+            rollout_size = len(roll_mu)
 
-                        rollout_size = len(roll_mu)
+            for i in range(rollout_size - seq_len):
+                
+                self.dataset.append({
+                    "mu":roll_mu[i:i+seq_len],
+                    "logvar":roll_logvar[i:i+seq_len],
+                    "actions":roll_actions[i:i+seq_len]
+                })  
 
-                        for i in range(rollout_size - seq_len):
-                            
-                            self.dataset.append({
-                                "mu":roll_mu[i:i+seq_len],
-                                "logvar":roll_logvar[i:i+seq_len],
-                                "actions":roll_actions[i:i+seq_len]
-                            })  
+        print(f"Dataset ready! Total sequences of length {seq_len}: {len(self.dataset)}")
 
     
     def __len__(self):
         return len(self.dataset)
 
     def get_latent_dim(self):
-        return self.model.get_latent_dim()
+        return self.dataset[0]["mu"].shape[-1]
 
     def __getitem__(self,idx):
 

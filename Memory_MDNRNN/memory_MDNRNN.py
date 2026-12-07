@@ -22,6 +22,9 @@ class Memory_MDNRNN(nn.Module):
         self.mu_network = nn.Linear(in_features=hidden_size, out_features=nb_mixtures*latent_dim) #the means
         self.sigma_network = nn.Linear(in_features=hidden_size, out_features=nb_mixtures*latent_dim) #the variances
 
+    def forward_lstm(self,x,hidden=None):
+        """x : (batch_size, seq_len, latent_dim + action_dim)"""
+        return self.lstm(x,hidden)
 
     def forward(self,x,hidden=None):
 
@@ -38,11 +41,11 @@ class Memory_MDNRNN(nn.Module):
         sigma = self.sigma_network(lstm_output)
         sigma = (F.softplus(sigma) + 1e-5).view(batch_size, seq_len, self.nb_mixtures, self.latent_dim)
 
-        return pi,mu,sigma
+        return pi,mu,sigma, (h_n,c_n)
 
     def sample(self,x,hidden=None):
 
-        pi,mu,sigma = self.forward(x,hidden)
+        pi,mu,sigma,_ = self.forward(x,hidden)
 
         pi_last = pi[:,-1,:]
         mu_last = mu[:,-1,:]

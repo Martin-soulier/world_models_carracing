@@ -25,10 +25,10 @@ def preprocessing_frame_dataVAE(frame, vertical_cut=84):
 
 def preprocessing_frame(frame,vertical_cut=84):
     
-    tensor_frame = preprocessing_frame_dataVAE(frame,vertical_cut)
+    tensor_frame = preprocessing_frame_dataVAE(np.array(frame, dtype=np.uint8),vertical_cut)
     preprocessed_frame = tensor_frame.to(torch.float32) / 255.0
     return preprocessed_frame
-
+    
 
 def preprocessing_dataset_VAE(data_dir, chunk_size=1000,output_dir="/kaggle/working/shard"):
 
