@@ -213,3 +213,9 @@ python3 demo/rollout_demo.py --controller dream --output demo/runs/rollout_dream
 └── requirements.txt
 
 ```
+
+## Development Notes
+
+All training and experiments were run in Kaggle notebooks. The repository was
+assembled afterwards by refactoring those notebooks into modules, so the commit history is short and
+does not reflect the actual development timeline.
