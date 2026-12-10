@@ -5,7 +5,7 @@ import torch.nn.functional as F
 
 class Memory_MDNRNN(nn.Module):
 
-    def __init__(self,latent_dim=32,action_dim=3,hidden_size=256, nb_mixtures=5):
+    def __init__(self,latent_dim=32,action_dim=3,hidden_size=256, nb_mixtures=5, temperature=1):
 
         super(Memory_MDNRNN,self).__init__()
 
@@ -13,6 +13,7 @@ class Memory_MDNRNN(nn.Module):
         self.action_dim = action_dim
         self.hidden_size = hidden_size
         self.nb_mixtures = nb_mixtures
+        self.temperature = temperature
 
         input_size = latent_dim + action_dim
 
@@ -21,6 +22,9 @@ class Memory_MDNRNN(nn.Module):
         self.pi_network = nn.Linear(in_features=hidden_size, out_features=nb_mixtures)
         self.mu_network = nn.Linear(in_features=hidden_size, out_features=nb_mixtures*latent_dim) #the means
         self.sigma_network = nn.Linear(in_features=hidden_size, out_features=nb_mixtures*latent_dim) #the variances
+
+    def get_hidden_size(self):
+        return self.hidden_size
 
     def forward_lstm(self,x,hidden=None):
         """x : (batch_size, seq_len, latent_dim + action_dim)"""
@@ -58,7 +62,34 @@ class Memory_MDNRNN(nn.Module):
         chosen_mu = mu_last[batch_indices, components_index, :]
         chosen_sigma = sigma_last[batch_indices, components_index, :]  
 
+        scaled_sigma = chosen_sigma * (self.temperature ** 0.5)
+
         z = torch.randn_like(chosen_mu)
-        samples = chosen_sigma * z + chosen_mu
+        samples = scaled_sigma * z + chosen_mu
 
         return samples 
+
+    def dream_step(self, z, action, hidden=None):
+
+        """Advance the model by one imagined step, without any real observation.
+    
+        Args:
+            z           : (B, latent_dim)  current latent state z_t
+            action      : (B, action_dim)  action a_t played from z_t
+            hidden      : (h, c) LSTM state, each (1, B, hidden_size), or None at the start
+    
+        Returns:
+            z_next : (B, latent_dim)  sampled latent state z_{t+1}
+            h_next : (B, hidden_size) LSTM output, i.e. the "h_{t+1}" given to the controller
+            hidden : (h, c)           LSTM state to pass to the next call
+        """
+        x = torch.cat((z, action), dim=1).unsqueeze(1)                 # (B, 1, latent+action)
+        pi, mu, sigma, hidden = self.forward(x, hidden)
+        pi, mu, sigma = pi[:, 0], mu[:, 0], sigma[:, 0]                # (B,K), (B,K,D), (B,K,D)
+    
+        k = torch.multinomial(pi ** (1.0 / self.temperature), 1).squeeze(1)  # (B,)
+        idx = torch.arange(z.size(0), device=z.device)
+    
+        z_next = mu[idx, k] + sigma[idx, k] * (self.temperature ** 0.5) * torch.randn_like(z)
+        h_next = hidden[0][-1]                                         # (B, hidden_size)
+        return z_next, h_next, hidden

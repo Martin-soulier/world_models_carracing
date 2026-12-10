@@ -5,7 +5,7 @@ import os
 import sys 
 from controleur_model import Controleur
 
-sys.path.append(os.path.abspath(os.path.join('..', 'CarRacing')))
+sys.path.append(os.path.abspath(os.path.join('..', 'car_racing')))
 
 from simulation import simulation_rollout  
 

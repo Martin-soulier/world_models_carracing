@@ -213,8 +213,6 @@ for iteration in range(START, START+NB_ROLLOUTS):
                             images=np.array(batch_images, dtype=object),
                             actions=np.array(batch_actions, dtype=object),
                             rewards=np.array(batch_rewards, dtype=object))
-
-        print('ok, télécharger')
         
         batch_images = []
         batch_actions = []

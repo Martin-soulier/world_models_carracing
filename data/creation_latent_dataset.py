@@ -6,13 +6,13 @@ from tqdm import tqdm
 import glob
 from data_preprocessing_VAE import preprocessing_frame
 
-sys.path.append(os.path.abspath(os.path.join('..', 'Vision_VAE')))
+sys.path.append(os.path.abspath(os.path.join('..', 'vision_vae')))
 
 from vision_model_VAE import Vision_VAE
 
 def create_latent_dataset(data_dir, model_VAE_dir,output_dir, batch_size=64):
 
-    """Encode rollout `.npz` files into latent `(mu, logvar, actions)` `.pt` chunks.
+    """Encode rollout `.npz` files into latent `(mu, logvar, actions, rewards)` `.pt` chunks.
 
     Args:
         data_dir (str): Root directory containing `.npz` rollout files.
@@ -37,7 +37,7 @@ def create_latent_dataset(data_dir, model_VAE_dir,output_dir, batch_size=64):
         with np.load(path, allow_pickle=True) as data:
             if "images" in data and "actions" in data:
                 
-                for roll_img, roll_action in zip(data["images"], data["actions"]):
+                for roll_img, roll_action, roll_rewards in zip(data["images"], data["actions"], data["rewards"]):
                     nb_roll += 1
                     roll_mu = []
                     roll_logvar = []
@@ -54,7 +54,8 @@ def create_latent_dataset(data_dir, model_VAE_dir,output_dir, batch_size=64):
                     dataset.append({
                             "mu": torch.cat(roll_mu, dim=0),
                             "logvar": torch.cat(roll_logvar, dim=0),
-                            "actions": torch.tensor(np.array(roll_action, dtype=np.float32), dtype=torch.float32)
+                            "actions": torch.tensor(np.array(roll_action, dtype=np.float32)),
+                            "rewards": torch.tensor(np.array(roll_reward, dtype=np.float32))
                         })
 
 
