@@ -80,7 +80,7 @@ To go beyond the base `CarRacing` setup, I also explored closed-loop rollouts ge
 <div align="center">
   <img src="assets/gymenv_gif/dream_controleur_rollout.gif" alt="Dream-Trained Agent in Real Environment" width="350">
   <br>
-  <em>Dream-trained controller driving in the real <code>CarRacing</code> environment, advancing cautiously and stopping at a sharp turn.</em>
+  <em>Dream-trained controller driving in the real <code>CarRacing</code> environment, advancing cautiously before eventually veering off the track.</em>
 </div>
 
 <br>
