@@ -1,6 +1,7 @@
 world_models_env/
 __pycache__/
 data/dataset/
+demo/runs
 *.pt
 test_data_collection.py
 note_rapport.txt

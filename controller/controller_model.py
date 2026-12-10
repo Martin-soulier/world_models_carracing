@@ -1,7 +1,7 @@
 import numpy as np 
 
 
-class Controleur:
+class Controller:
 
     """Linear controller mapping concatenated state/hidden vectors to CarRacing actions.
 
