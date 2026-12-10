@@ -101,7 +101,7 @@ To go beyond the base `CarRacing` setup, I also explored closed-loop rollouts ge
 - **Qualitative behavior & transfer limits:** Training inside the dream was explored across $\tau \in \{0.5, 1.0, 1.5\}$ (with $\tau = 1.0$ proving most balanced). Visually, the dream-trained agent moves cautiously to stay on the road and tends to slow down or stall when facing sharp turns rather than committing to tight steering—likely reflecting a scarcity of pronounced turns in the learned dream dynamics compared to the real environment.
 
 <div align="center">
-  <img src="assets/gymenv_gif/dream_controleur_rollout.gif" alt="Dream-Trained Agent in Real Environment" width="350">
+  <img src="assets/gymenv_gif/dream_controller_roll.gif" alt="Dream-Trained Agent in Real Environment" width="350">
   <br>
   <em>Dream-trained controller driving in the real <code>CarRacing</code> environment, advancing cautiously before eventually veering off the track.</em>
 </div>
@@ -175,7 +175,7 @@ python3 demo/rollout_demo.py --controller dream --output demo/runs/rollout_dream
 .
 ├── assets/
 │   ├── gymenv_gif/
-│   │   ├── dream_controleur_rollout.gif
+│   │   ├── dream_controller_roll.gif
 │   │   ├── dream_rollout.gif
 │   │   ├── simulation.gif
 │   │   └── simulation_with_vae.gif
